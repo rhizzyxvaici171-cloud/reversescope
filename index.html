@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReverseScope</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Reverse-engineering console — dark-first security palette (cyan / indigo / green),
+     with a fully defined light theme. Layout: input panel on top, scannable results grid below. */
+  :root{
+    --bg:#f4f7fb; --surface:#ffffff; --surface-2:#eef3f9; --surface-3:#e5edf6;
+    --border:#d5e0ec; --border-strong:#c0cfe0;
+    --text:#0e1a2b; --muted:#53657e; --faint:#8395ac;
+    --accent:#0e7490; --accent-2:#4f46e5; --accent-3:#047857;
+    --good:#047857; --good-bg:#def4ea;
+    --warn:#b45309; --warn-bg:#fcf0dc;
+    --crit:#be123c; --crit-bg:#fde3ea;
+    --info:#3b5bdb; --info-bg:#e6ecfe;
+    --shadow:0 1px 2px rgba(16,30,54,.06),0 8px 24px rgba(16,30,54,.06);
+    --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    --display:'Sora',var(--sans);
+    color-scheme:light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#070b14; --surface:#0d1626; --surface-2:#111f33; --surface-3:#16273d;
+      --border:#1e2d44; --border-strong:#2a3e5c;
+      --text:#e7eef7; --muted:#90a4bf; --faint:#64788f;
+      --accent:#38bdf8; --accent-2:#818cf8; --accent-3:#34d399;
+      --good:#34d399; --good-bg:#0c2a22;
+      --warn:#fbbf24; --warn-bg:#2c2510;
+      --crit:#fb7185; --crit-bg:#2e1420;
+      --info:#93b4ff; --info-bg:#131f3d;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#070b14; --surface:#0d1626; --surface-2:#111f33; --surface-3:#16273d;
+    --border:#1e2d44; --border-strong:#2a3e5c;
+    --text:#e7eef7; --muted:#90a4bf; --faint:#64788f;
+    --accent:#38bdf8; --accent-2:#818cf8; --accent-3:#34d399;
+    --good:#34d399; --good-bg:#0c2a22;
+    --warn:#fbbf24; --warn-bg:#2c2510;
+    --crit:#fb7185; --crit-bg:#2e1420;
+    --info:#93b4ff; --info-bg:#131f3d;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--sans);
+    line-height:1.5; -webkit-font-smoothing:antialiased;
+    padding:clamp(16px,3vw,40px);
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+  a{color:var(--accent)}
+  button{font-family:inherit}
+
+  /* Header */
+  header{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:13px;min-width:0}
+  .logo{width:44px;height:44px;flex:none;border-radius:11px;border:1px solid var(--border-strong);
+    background:linear-gradient(145deg,var(--surface-2),var(--surface));display:grid;place-items:center;box-shadow:var(--shadow)}
+  .logo svg{width:26px;height:26px}
+  .brand h1{font-family:var(--display);font-size:1.5rem;font-weight:800;letter-spacing:-.01em;margin:0;line-height:1}
+  .brand p{margin:3px 0 0;color:var(--muted);font-size:.86rem}
+  .spacer{flex:1 1 auto}
+  .theme-btn{display:inline-flex;align-items:center;gap:7px;cursor:pointer;background:var(--surface);
+    color:var(--muted);border:1px solid var(--border);border-radius:9px;padding:8px 12px;font-size:.82rem;font-weight:600}
+  .theme-btn:hover{border-color:var(--border-strong);color:var(--text)}
+
+  .notice{display:flex;gap:9px;align-items:flex-start;background:var(--surface-2);border:1px solid var(--border);
+    border-radius:11px;padding:10px 13px;font-size:.82rem;color:var(--muted);margin-bottom:18px}
+  .notice b{color:var(--text);font-weight:600}
+  .notice svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--accent)}
+
+  /* Input panel */
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);
+    padding:clamp(14px,2.2vw,22px);margin-bottom:22px}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px;flex-wrap:wrap}
+  .panel-head h2{font-family:var(--display);font-size:1.02rem;font-weight:700;margin:0}
+  .panel-head .hint{color:var(--faint);font-size:.78rem}
+  textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--border);border-radius:11px;padding:13px 14px;font-family:var(--mono);
+    font-size:.82rem;line-height:1.55;tab-size:2}
+  textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:13px}
+  .btn{cursor:pointer;border-radius:10px;padding:10px 16px;font-size:.86rem;font-weight:600;border:1px solid transparent;display:inline-flex;align-items:center;gap:8px}
+  .btn svg{width:16px;height:16px}
+  .btn-primary{background:var(--accent);color:#04121a;border-color:var(--accent)}
+  :root[data-theme="dark"] .btn-primary,:root:not([data-theme="light"]) .btn-primary{color:#04121a}
+  .btn-primary:hover{filter:brightness(1.06)}
+  .btn-ghost{background:var(--surface-2);color:var(--text);border-color:var(--border)}
+  .btn-ghost:hover{border-color:var(--border-strong)}
+  .btn:focus-visible,.theme-btn:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* Empty / results */
+  .empty{color:var(--faint);text-align:center;padding:40px 16px;border:1px dashed var(--border-strong);
+    border-radius:14px;font-size:.9rem}
+  #results{display:none}
+  #results.show{display:block}
+
+  /* Summary tiles */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .tile{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:15px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .tile .stripe{position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+  .tile.crit .stripe{background:var(--crit)} .tile.warn .stripe{background:var(--warn)} .tile.good .stripe{background:var(--good)}
+  .tile .n{font-family:var(--display);font-size:1.9rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .tile .l{color:var(--muted);font-size:.78rem;margin-top:6px;font-weight:500}
+  .tile.crit .n{color:var(--crit)} .tile.warn .n{color:var(--warn)}
+
+  /* Cards */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden}
+  .card > h3{font-family:var(--display);font-size:1.02rem;font-weight:700;margin:0;padding:15px 18px;
+    border-bottom:1px solid var(--border);display:flex;align-items:center;gap:9px}
+  .card > h3 .count{margin-left:auto;font-family:var(--mono);font-size:.78rem;color:var(--muted);font-weight:500;
+    background:var(--surface-2);border:1px solid var(--border);border-radius:20px;padding:2px 10px}
+  .card .body{padding:14px 18px}
+  .card .body.flush{padding:0}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface-2);border:1px solid var(--border);
+    border-radius:20px;padding:5px 12px;font-size:.82rem;font-weight:600}
+  .chip .dot{width:7px;height:7px;border-radius:50%;background:var(--accent-2)}
+  .chip small{color:var(--faint);font-weight:500}
+
+  table{width:100%;border-collapse:collapse;font-size:.85rem}
+  .scroll-x{overflow-x:auto}
+  th{text-align:left;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);
+    font-weight:600;padding:10px 18px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:10px 18px;border-bottom:1px solid var(--border);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:var(--surface-2)}
+  .path{font-family:var(--mono);font-size:.82rem;word-break:break-all}
+  .via{font-family:var(--mono);font-size:.72rem;color:var(--faint)}
+
+  .sev{display:inline-block;font-size:.68rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;
+    padding:2px 8px;border-radius:6px;white-space:nowrap}
+  .sev.crit{color:var(--crit);background:var(--crit-bg)}
+  .sev.high{color:var(--warn);background:var(--warn-bg)}
+  .sev.med{color:var(--info);background:var(--info-bg)}
+  .sev.info{color:var(--muted);background:var(--surface-2)}
+  .sev.api{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+  .sev.page{color:var(--muted);background:var(--surface-2)}
+  .sev.asset{color:var(--faint);background:var(--surface-2)}
+
+  .secret-val{font-family:var(--mono);font-size:.8rem;word-break:break-all}
+  .secret-ctx{font-family:var(--mono);font-size:.72rem;color:var(--faint);margin-top:4px;word-break:break-all}
+  .claims{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin-top:6px;background:var(--surface-2);
+    border:1px solid var(--border);border-radius:8px;padding:8px 10px;word-break:break-all}
+  .claims b{color:var(--accent-2)}
+
+  .muted-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .muted-list li{display:flex;gap:10px;align-items:baseline;font-size:.85rem}
+  .muted-list .k{font-family:var(--mono);font-size:.78rem;color:var(--faint);min-width:120px;flex:none}
+  .muted-list .v{font-family:var(--mono);word-break:break-all}
+
+  .host-grid{display:flex;flex-direction:column;gap:8px}
+  .host{display:flex;align-items:center;gap:10px;font-size:.85rem}
+  .host .h{font-family:var(--mono);font-size:.82rem}
+  .host .tag{font-size:.72rem;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:1px 7px}
+
+  .foot{color:var(--faint);font-size:.78rem;text-align:center;margin-top:26px;line-height:1.6}
+  .foot a{color:var(--accent)}
+  .copied{color:var(--good)!important}
+  .recon-intro{margin:0 0 13px;color:var(--muted);font-size:.85rem}
+  .diagram{width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:12px;margin-bottom:15px}
+  .diagram svg{display:block;min-width:720px}
+  .tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:11px}
+  .tab{cursor:pointer;background:var(--surface-2);color:var(--muted);border:1px solid var(--border);border-radius:8px;padding:7px 13px;font-size:.8rem;font-weight:600}
+  .tab:hover{color:var(--text)}
+  .tab.active{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);border-color:var(--accent)}
+  .code{margin:0;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;
+    font-family:var(--mono);font-size:.78rem;line-height:1.6;color:var(--text);white-space:pre;
+    overflow:auto;max-height:440px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+  @media (max-width:520px){.muted-list .k{min-width:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="11" cy="11" r="6.5" stroke="var(--accent)" stroke-width="2"/>
+          <path d="M15.5 15.5L21 21" stroke="var(--accent-2)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M8.5 11h5M11 8.5v5" stroke="var(--accent-3)" stroke-width="1.7" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>ReverseScope</h1>
+        <p>Reconstruct a website's architecture from its front-end code</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle theme">
+      <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z" fill="currentColor"/></svg>
+      <span id="themeLabel">Dark</span>
+    </button>
+  </header>
+
+  <div class="notice">
+    <svg viewBox="0 0 24 24" fill="none"><path d="M12 2L3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b>Everything runs in your browser.</b> Nothing you paste is uploaded. Only analyze sites you own or are authorized to test — this reads front-end code, it does not attack anything.</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Target source</h2>
+      <span class="hint">Paste page HTML, JS bundles, robots.txt or sitemap — any or all</span>
+    </div>
+    <textarea id="input" spellcheck="false" placeholder="Paste the target's page source here.
+
+Tip: open the target in your browser, use View Source (Ctrl+U) or DevTools → Sources, and paste the HTML and any .js bundles. You can paste several files together.
+
+A browser page can't fetch other sites directly, so this works on source you provide."></textarea>
+    <div class="actions">
+      <button class="btn btn-primary" id="analyzeBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Reverse-engineer
+      </button>
+      <button class="btn btn-ghost" id="sampleBtn" type="button">Load sample target</button>
+      <button class="btn btn-ghost" id="clearBtn" type="button">Clear</button>
+    </div>
+  </div>
+
+  <div id="empty" class="empty">Paste a target's source above, or <b>load the sample target</b> to see a full reconstruction.</div>
+
+  <div id="results">
+    <div class="tiles" id="tiles"></div>
+    <div class="card" id="reconCard">
+      <h3>🏗️ Reconstruction <span class="count" id="reconCount"></span></h3>
+      <div class="body">
+        <p class="recon-intro">The rebuilt blueprint and working code — reconstructed from the front-end alone. Treat it as a draft of the real system, not a verified copy.</p>
+        <div id="diagram" class="diagram"></div>
+        <div class="tabs" id="reconTabs">
+          <button type="button" class="tab active" data-t="client">API client (JS)</button>
+          <button type="button" class="tab" data-t="openapi">OpenAPI 3.0</button>
+          <button type="button" class="tab" data-t="server">Server stub</button>
+          <button type="button" class="btn btn-ghost" id="copyRecon" style="margin-left:auto">Copy</button>
+        </div>
+        <pre id="reconCode" class="code"></pre>
+      </div>
+    </div>
+    <div class="card"><h3>🧩 Tech stack <span class="count" id="techCount"></span></h3><div class="body" id="tech"></div></div>
+    <div class="card"><h3>🔌 API &amp; endpoints <span class="count" id="epCount"></span></h3><div class="body flush scroll-x" id="endpoints"></div></div>
+    <div class="card"><h3>🔑 Secrets &amp; keys <span class="count" id="secCount"></span></h3><div class="body flush scroll-x" id="secrets"></div></div>
+    <div class="card"><h3>📝 Forms &amp; inputs <span class="count" id="formCount"></span></h3><div class="body" id="forms"></div></div>
+    <div class="card"><h3>🌐 External hosts <span class="count" id="hostCount"></span></h3><div class="body" id="hosts"></div></div>
+    <div class="card"><h3>🧭 Disallowed &amp; sitemap <span class="count" id="robotCount"></span></h3><div class="body" id="robots"></div></div>
+    <div class="card"><h3>ℹ️ Metadata</h3><div class="body" id="meta"></div></div>
+    <div class="actions" style="margin-bottom:10px">
+      <button class="btn btn-ghost" id="copyJson" type="button">Copy JSON report</button>
+      <button class="btn btn-ghost" id="copyMd" type="button">Copy Markdown</button>
+    </div>
+  </div>
+
+  <div class="foot">
+    ReverseScope — the browser companion to <a href="https://github.com/rhizzyxvaici171-cloud/scopehound">ScopeHound</a>'s reverse-engineer mode.<br>
+    Passive front-end analysis. Authorized use only.
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* ---------- theme ---------- */
+  function applyTheme(t){
+    var root=document.documentElement;
+    if(t==='dark'||t==='light'){ root.setAttribute('data-theme',t); }
+    else { root.removeAttribute('data-theme'); }
+    var dark = t==='dark' || (t!=='light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    $('themeLabel').textContent = dark ? 'Light' : 'Dark';
+  }
+  var savedTheme=null; try{ savedTheme=localStorage.getItem('rs-theme'); }catch(e){}
+  applyTheme(savedTheme||'auto');
+  $('themeBtn').addEventListener('click',function(){
+    var root=document.documentElement;
+    var isDark = root.getAttribute('data-theme')==='dark' ||
+      (root.getAttribute('data-theme')!=='light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = isDark ? 'light':'dark';
+    applyTheme(next);
+    try{ localStorage.setItem('rs-theme',next); }catch(e){}
+  });
+
+  /* ---------- signatures ---------- */
+  var TECH = [
+    ['Next.js', /__NEXT_DATA__|\/_next\/|next\/dist/],
+    ['Nuxt', /__NUXT__|\/_nuxt\//],
+    ['React', /react(?:-dom)?(?:\.production|\.development)?\.min\.js|data-reactroot|__REACT_DEVTOOLS/],
+    ['Vue.js', /vue(?:\.runtime|\.global|\.min)?\.js|__vue__|data-v-[0-9a-f]{6,8}/],
+    ['Angular', /ng-version|platformBrowserDynamic|angular\.min\.js/],
+    ['Svelte / SvelteKit', /\bsvelte\b|__sveltekit/],
+    ['Gatsby', /___gatsby|gatsby-/],
+    ['Astro', /astro-island|\/_astro\//],
+    ['WordPress', /wp-content|wp-includes|\/wp-json\//],
+    ['Shopify', /cdn\.shopify\.com|Shopify\.theme|myshopify\.com/],
+    ['jQuery', /jquery(?:\.min)?\.js|\bjQuery\b/],
+    ['Bootstrap', /bootstrap(?:\.min)?\.(?:js|css)/],
+    ['Tailwind CSS', /tailwind|--tw-[a-z]/],
+    ['Vite', /\/@vite\/client|__vite__|\/assets\/index-[a-z0-9]{8}\.js/],
+    ['Webpack', /webpackJsonp|__webpack_require__/],
+    ['Vercel', /\/_vercel\/|x-vercel|vercel-/],
+    ['Cloudflare', /cdn-cgi\/|__cf_|cloudflareinsights/],
+    ['Google Analytics', /google-analytics\.com|gtag\(|G-[A-Z0-9]{8,12}|UA-\d{4,}/],
+    ['Google Tag Manager', /googletagmanager\.com\/gtm|GTM-[A-Z0-9]{5,}/],
+    ['Segment', /cdn\.segment\.com|analytics\.track\(/],
+    ['Sentry', /@sentry\/|ingest\.sentry\.io|Sentry\.init/],
+    ['Stripe', /js\.stripe\.com|Stripe\(/],
+    ['Firebase', /firebaseio\.com|firebaseapp\.com|firebase\.initializeApp/],
+    ['Supabase', /supabase\.co|createClient\(/],
+    ['GraphQL / Apollo', /ApolloClient|__typename|\/graphql\b/],
+    ['Hotjar', /static\.hotjar\.com|hj\(/],
+    ['Intercom', /widget\.intercom\.io|Intercom\(/],
+    ['Cloudinary', /res\.cloudinary\.com/]
+  ];
+
+  var SECRETS = [
+    ['Private key block', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/g, 'crit'],
+    ['Stripe live secret key', /sk_live_[0-9a-zA-Z]{16,}/g, 'crit'],
+    ['AWS access key id', /AKIA[0-9A-Z]{16}/g, 'crit'],
+    ['GitHub token', /gh[pousr]_[0-9A-Za-z]{30,}/g, 'crit'],
+    ['Slack token', /xox[baprs]-[0-9A-Za-z-]{10,}/g, 'crit'],
+    ['Google API key', /AIza[0-9A-Za-z_\-]{35}/g, 'high'],
+    ['JWT', /eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,}/g, 'high'],
+    ['Stripe publishable key', /pk_live_[0-9a-zA-Z]{16,}/g, 'med'],
+    ['Stripe test key', /[sp]k_test_[0-9a-zA-Z]{16,}/g, 'info'],
+    ['Twilio API key', /SK[0-9a-fA-F]{32}/g, 'high'],
+    ['Mailgun key', /key-[0-9a-f]{32}/g, 'high'],
+    ['Sentry DSN', /https:\/\/[0-9a-f]+@[0-9a-z.]*ingest\.sentry\.io\/[0-9]+/g, 'med'],
+    ['Generic secret assignment', /\b(?:api[_-]?key|apikey|secret|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\b\s*[:=]\s*["'`]([^"'`\s]{8,})["'`]/gi, 'med']
+  ];
+
+  var SENSITIVE = [
+    [/\.env\b|id_rsa|\/secrets?\b|\/private\b|\/credentials?\b|\/\.git\b/i, 'crit'],
+    [/\/admin|\/internal|\/debug|\/config\b|refund|\/payments?\b|\/billing\b|\/users?\b|actuator|\/metrics\b|\/backup|\/graphql\b|\/dump\b|\/export\b/i, 'high'],
+    [/\/api\/|\/v[0-9]+\/|\/rest\/|\.json\b|\/auth\b|\/login\b|\/token\b|\/oauth\b/i, 'med']
+  ];
+
+  var KNOWN_HOSTS = {
+    'js.stripe.com':'Stripe','api.stripe.com':'Stripe',
+    'www.googletagmanager.com':'Google Tag Manager','www.google-analytics.com':'Google Analytics',
+    'fonts.googleapis.com':'Google Fonts','fonts.gstatic.com':'Google Fonts',
+    'static.hotjar.com':'Hotjar','widget.intercom.io':'Intercom',
+    'cdn.segment.com':'Segment','connect.facebook.net':'Facebook Pixel',
+    'www.googleapis.com':'Google APIs','maps.googleapis.com':'Google Maps',
+    'cdn.jsdelivr.net':'jsDelivr CDN','cdnjs.cloudflare.com':'cdnjs CDN','unpkg.com':'unpkg CDN'
+  };
+
+  function sevOf(path){
+    for(var i=0;i<SENSITIVE.length;i++){ if(SENSITIVE[i][0].test(path)) return SENSITIVE[i][1]; }
+    return '';
+  }
+  function classify(u){
+    var p=u; try{ if(/^https?:/i.test(u)) p=new URL(u).pathname; }catch(e){}
+    if(/\.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|eot|mp4|webm|pdf)(?:[?#]|$)/i.test(p) || /\/_next\/static\/|\/static\/|\/assets\//.test(p)) return 'asset';
+    if(/\/api\/|\/graphql\b|\/v[0-9]+\/|\/rest\/|\.json(?:[?#]|$)|\/oauth\b|\/auth\b/i.test(p)) return 'api';
+    return 'page';
+  }
+
+  function extractEndpoints(text){
+    var found={};
+    function add(u,via,method){
+      if(!u) return; u=u.trim();
+      if(!u||u.length>240) return;
+      if(/^(?:data:|mailto:|tel:|javascript:|blob:|#|\{)/i.test(u)) return;
+      if(u.indexOf('${')>=0||u.indexOf('"+')>=0||u.indexOf("'+")>=0) return;
+      if(!/^https?:\/\//i.test(u) && u.charAt(0)!=='/') return;
+      if(u==='/'||u==='//') return;
+      if(!found[u]) found[u]={url:u,via:{},method:''};
+      found[u].via[via]=1;
+      if(method){ method=method.toUpperCase(); if(!found[u].method||found[u].method==='GET') found[u].method=method; }
+    }
+    var m;
+    var reFetch=/fetch\(\s*[`'"]([^`'"]+)[`'"]/g; while((m=reFetch.exec(text))) add(m[1],'fetch','');
+    var reAxios=/axios\s*\.\s*(get|post|put|delete|patch)\s*\(\s*[`'"]([^`'"]+)[`'"]/g; while((m=reAxios.exec(text))) add(m[2],'axios',m[1]);
+    var reAxReq=/axios\s*\.\s*request\s*\(\s*\{[^}]*url\s*:\s*[`'"]([^`'"]+)[`'"]/g; while((m=reAxReq.exec(text))) add(m[1],'axios','');
+    var reOpen=/\.open\(\s*[`'"]([A-Za-z]+)[`'"]\s*,\s*[`'"]([^`'"]+)[`'"]/g; while((m=reOpen.exec(text))) add(m[2],'xhr',m[1]);
+    var reUrl=/\burl\s*:\s*[`'"]([^`'"]+)[`'"]/g; while((m=reUrl.exec(text))) add(m[1],'config','');
+    var reAbs=/https?:\/\/[^\s"'`<>()\\]+/g; while((m=reAbs.exec(text))) add(m[0],'url','');
+    var rePath=/[`'"](\/[A-Za-z0-9_][A-Za-z0-9_\-./]*)[`'"]/g; while((m=rePath.exec(text))) add(m[1],'string','');
+    var list=[];
+    for(var k in found){ if(found[k]){
+      var e=found[k]; var cat=classify(e.url);
+      list.push({url:e.url,via:Object.keys(e.via),method:e.method||'',cat:cat,sev:cat==='asset'?'':sevOf(e.url)});
+    }}
+    var rank={crit:0,high:1,med:2,'':3};
+    var catrank={api:0,page:1,asset:2};
+    list.sort(function(a,b){
+      if(catrank[a.cat]!==catrank[b.cat]) return catrank[a.cat]-catrank[b.cat];
+      if(rank[a.sev]!==rank[b.sev]) return rank[a.sev]-rank[b.sev];
+      return a.url.localeCompare(b.url);
+    });
+    return list;
+  }
+
+  function b64urlDecode(s){
+    try{
+      s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+      return decodeURIComponent(atob(s).split('').map(function(c){
+        return '%'+('00'+c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+    }catch(e){ return null; }
+  }
+  function decodeJwt(tok){
+    var parts=tok.split('.'); if(parts.length<2) return null;
+    var p=b64urlDecode(parts[1]); if(!p) return null;
+    try{ return JSON.parse(p); }catch(e){ return null; }
+  }
+
+  function extractSecrets(text){
+    var out=[], seen={}, valSeen={}, specifics=[];
+    for(var si=0;si<SECRETS.length;si++){ if(SECRETS[si][0]!=='Generic secret assignment'){ specifics.push(new RegExp(SECRETS[si][1].source, SECRETS[si][1].flags.replace('g',''))); } }
+    for(var i=0;i<SECRETS.length;i++){
+      var name=SECRETS[i][0], re=SECRETS[i][1], sev=SECRETS[i][2], m;
+      var generic = name==='Generic secret assignment';
+      re.lastIndex=0;
+      while((m=re.exec(text))){
+        var val = generic ? m[1] : m[0];
+        if(!val) continue;
+        if(generic){
+          if(valSeen[val]) continue;
+          var typed=false;
+          for(var sp=0;sp<specifics.length;sp++){ if(specifics[sp].test(val)){ typed=true; break; } }
+          if(typed) continue;
+        }
+        var key=name+'|'+val;
+        if(seen[key]) continue; seen[key]=1; valSeen[val]=1;
+        var idx=m.index;
+        var ctx=text.slice(Math.max(0,idx-26),idx).replace(/\s+/g,' ');
+        var rec={name:name,sev:sev,value:val};
+        if(ctx.trim()) rec.ctx=ctx.trim()+'…';
+        if(name==='JWT'){ var cl=decodeJwt(val); if(cl) rec.claims=cl; }
+        out.push(rec);
+        if(out.length>120) break;
+      }
+    }
+    var r={crit:0,high:1,med:2,info:3};
+    out.sort(function(a,b){ return r[a.sev]-r[b.sev]; });
+    return out;
+  }
+
+  function detectTech(text){
+    var out=[];
+    for(var i=0;i<TECH.length;i++){ if(TECH[i][1].test(text)) out.push(TECH[i][0]); }
+    return out;
+  }
+
+  function extractHosts(text){
+    var hosts={}, m, re=/https?:\/\/([^\s"'`<>()\\\/]+)/g;
+    while((m=re.exec(text))){ var h=m[1].toLowerCase(); if(h.indexOf('@')>=0) h=h.slice(h.indexOf('@')+1); if(h.indexOf(':')>=0) h=h.slice(0,h.indexOf(':')); if(h) hosts[h]=(hosts[h]||0)+1; }
+    var list=[];
+    for(var h in hosts){ list.push({host:h,count:hosts[h],label:KNOWN_HOSTS[h]||''}); }
+    list.sort(function(a,b){ return b.count-a.count || a.host.localeCompare(b.host); });
+    return list;
+  }
+
+  function parseDom(text){
+    var r={forms:[],title:'',generator:'',description:'',scripts:[],stylesheets:[]};
+    try{
+      var doc=new DOMParser().parseFromString(text,'text/html');
+      if(!doc) return r;
+      var t=doc.querySelector('title'); if(t) r.title=t.textContent.trim();
+      var g=doc.querySelector('meta[name="generator"]'); if(g) r.generator=(g.getAttribute('content')||'').trim();
+      var d=doc.querySelector('meta[name="description"]'); if(d) r.description=(d.getAttribute('content')||'').trim();
+      var forms=doc.querySelectorAll('form');
+      for(var i=0;i<forms.length;i++){
+        var f=forms[i];
+        var inputs=[];
+        var fields=f.querySelectorAll('input,select,textarea');
+        for(var j=0;j<fields.length;j++){
+          var el=fields[j];
+          inputs.push({name:el.getAttribute('name')||el.getAttribute('id')||'(unnamed)',type:(el.getAttribute('type')||el.tagName.toLowerCase())});
+        }
+        r.forms.push({action:f.getAttribute('action')||'(same page)',method:(f.getAttribute('method')||'get').toUpperCase(),inputs:inputs});
+      }
+      var sc=doc.querySelectorAll('script[src]');
+      for(var k=0;k<sc.length;k++){ r.scripts.push(sc[k].getAttribute('src')); }
+      var ls=doc.querySelectorAll('link[rel="stylesheet"][href]');
+      for(var l=0;l<ls.length;l++){ r.stylesheets.push(ls[l].getAttribute('href')); }
+    }catch(e){}
+    return r;
+  }
+
+  function extractRobots(text){
+    var dis=[], maps=[], m;
+    var reD=/Disallow:\s*([^\s\n\r#"'<]+)/gi;
+    while((m=reD.exec(text))){ if(m[1]&&m[1]!=='/') dis.push(m[1]); }
+    var reS=/Sitemap:\s*([^\s\n\r#"'<]+)/gi;
+    while((m=reS.exec(text))){ maps.push(m[1]); }
+    var reLoc=/<loc>\s*([^<\s]+)\s*<\/loc>/gi;
+    while((m=reLoc.exec(text))){ maps.push(m[1]); }
+    function uniq(a){ var s={},o=[]; for(var i=0;i<a.length;i++){ if(!s[a[i]]){s[a[i]]=1;o.push(a[i]);} } return o; }
+    return {disallow:uniq(dis),sitemaps:uniq(maps)};
+  }
+
+  function analyze(text){
+    return {
+      tech:detectTech(text),
+      endpoints:extractEndpoints(text),
+      secrets:extractSecrets(text),
+      hosts:extractHosts(text),
+      dom:parseDom(text),
+      robots:extractRobots(text)
+    };
+  }
+
+  /* ---------- reconstruction ---------- */
+  function xesc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function trunc(s,n){ s=String(s); return s.length>n ? s.slice(0,n-1)+'…' : s; }
+  function pathOnly(u){ try{ if(/^https?:/i.test(u)){ var x=new URL(u); return x.pathname+(x.search||''); } }catch(e){} return u; }
+  function methodOf(e){
+    if(e.method) return e.method;
+    if(/\b(logout|login|signin|signup|register|refund|charge|checkout|subscribe|authenticate)\b/i.test(e.url)) return 'POST';
+    if(/\b(delete|destroy|remove|revoke)\b/i.test(e.url)) return 'DELETE';
+    if(/\b(update|edit)\b/i.test(e.url)) return 'PATCH';
+    if(/\b(create|add|new|upload|send)\b/i.test(e.url)) return 'POST';
+    return 'GET';
+  }
+  function sevColor(sev){ return sev==='crit'?'var(--crit)':sev==='high'?'var(--warn)':sev==='med'?'var(--info)':'var(--accent)'; }
+  function fnName(method,path){
+    var p=path.split('?')[0];
+    var segs=p.split('/').filter(Boolean).filter(function(s){ return !/^[:{]/.test(s) && !/^v\d+$/i.test(s) && s.toLowerCase()!=='api'; });
+    var base=segs.slice(-2).join(' ').replace(/[^a-zA-Z0-9]+/g,' ').trim()||'root';
+    var verb={GET:'get',POST:'create',PUT:'update',PATCH:'update',DELETE:'remove'}[method]||'call';
+    var camel=(verb+' '+base).toLowerCase().replace(/\s+(.)/g,function(mm,c){ return c.toUpperCase(); }).replace(/\s/g,'');
+    return camel.replace(/[^a-zA-Z0-9]/g,'')||'request';
+  }
+  function apiEndpoints(rep){ return rep.endpoints.filter(function(e){ return e.cat==='api'; }); }
+
+  function buildClient(rep){
+    var apis=apiEndpoints(rep), used={};
+    var lines=['// Reconstructed API client for '+(rep.dom.title||'target'),
+      '// Generated by ReverseScope from front-end code. Unverified — confirm before use.','',
+      'const BASE = "";',''];
+    apis.forEach(function(e){
+      var method=methodOf(e), p=pathOnly(e.url);
+      var name=fnName(method,p), n=2; while(used[name]){ name=fnName(method,p)+n; n++; } used[name]=1;
+      var body=(method!=='GET'&&method!=='DELETE');
+      lines.push((e.sev?('// ⚠ '+SEVLABEL[e.sev]+' route in the original app\n'):'')+'export async function '+name+'('+(body?'body':'')+') {');
+      lines.push('  const res = await fetch(`${BASE}'+p+'`, {');
+      lines.push('    method: "'+method+'",');
+      if(body){ lines.push('    headers: { "Content-Type": "application/json" },'); lines.push('    body: JSON.stringify(body),'); }
+      lines.push('  });');
+      lines.push('  if (!res.ok) throw new Error(`'+method+' '+p+' -> ${res.status}`);');
+      lines.push('  return res.json();');
+      lines.push('}');
+      lines.push('');
+    });
+    if(!apis.length) lines.push('// No API endpoints were recovered from this source.');
+    return lines.join('\n');
+  }
+  function buildOpenApi(rep){
+    var apis=apiEndpoints(rep), paths={};
+    apis.forEach(function(e){
+      var p=pathOnly(e.url).split('?')[0], method=methodOf(e).toLowerCase();
+      if(!paths[p]) paths[p]={};
+      paths[p][method]={ summary:(e.sev?('['+SEVLABEL[e.sev]+'] '):'')+method.toUpperCase()+' '+p, responses:{'200':{description:'OK'}} };
+    });
+    return JSON.stringify({ openapi:'3.0.3',
+      info:{ title:(rep.dom.title||'Reconstructed API')+' (reconstructed)', version:'0.0.0',
+        description:'Reconstructed from front-end code by ReverseScope. Paths and methods are inferred and unverified.' },
+      paths:paths }, null, 2);
+  }
+  function buildServer(rep){
+    var apis=apiEndpoints(rep), seen={};
+    var lines=['// Reconstructed Express server stub — generated by ReverseScope',
+      'const express = require("express");','const app = express();','app.use(express.json());',''];
+    apis.forEach(function(e){
+      var method=methodOf(e).toLowerCase(), p=pathOnly(e.url).split('?')[0], k=method+' '+p;
+      if(seen[k]) return; seen[k]=1;
+      var verb=['get','post','put','patch','delete'].indexOf(method)>=0?method:'all';
+      lines.push('app.'+verb+'("'+p+'", (req, res) => {'+(e.sev?('  // ⚠ '+SEVLABEL[e.sev]+' — original app guards this'):''));
+      lines.push('  // TODO: implement');
+      lines.push('  res.json({ ok: true });');
+      lines.push('});');
+    });
+    if(!apis.length) lines.push('// No API endpoints were recovered from this source.');
+    lines.push(''); lines.push('app.listen(3000, () => console.log("reconstructed stub on :3000"));');
+    return lines.join('\n');
+  }
+  function buildDiagram(rep){
+    var apis=apiEndpoints(rep).slice(0,9), svcs=rep.hosts.slice(0,6);
+    var extra=apiEndpoints(rep).length-apis.length;
+    var rows=Math.max(apis.length,svcs.length,1), rowH=44, top=92, W=1010;
+    var H=top+rows*rowH+28, mid=H/2;
+    var apiX=360, apiW=322, svcX=744, svcW=246, clientH=146, clientTop=mid-clientH/2;
+    var s=['<svg viewBox="0 0 '+W+' '+H+'" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="var(--mono)">'];
+    for(var i=0;i<apis.length;i++){ var y=top+i*rowH+16;
+      s.push('<path d="M250 '+mid+' C 312 '+mid+', 300 '+y+', '+apiX+' '+y+'" fill="none" stroke="'+sevColor(apis[i].sev)+'" stroke-width="1.6" opacity="0.6"/>'); }
+    for(var j=0;j<svcs.length;j++){ var ys=top+j*rowH+16;
+      s.push('<path d="M250 '+(mid+8)+' C 520 '+(mid+8)+', 640 '+ys+', '+svcX+' '+ys+'" fill="none" stroke="var(--faint)" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.5"/>'); }
+    s.push('<rect x="20" y="'+clientTop+'" width="230" height="'+clientH+'" rx="12" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="1.6"/>');
+    s.push('<text x="135" y="'+(clientTop+30)+'" text-anchor="middle" fill="var(--text)" font-size="15" font-weight="700">'+xesc(trunc(rep.dom.title||'Front-end app',23))+'</text>');
+    s.push('<text x="135" y="'+(clientTop+50)+'" text-anchor="middle" fill="var(--faint)" font-size="11">CLIENT</text>');
+    var st=rep.tech.slice(0,4);
+    for(var t=0;t<st.length;t++){ s.push('<text x="135" y="'+(clientTop+74+t*19)+'" text-anchor="middle" fill="var(--muted)" font-size="12">'+xesc(st[t])+'</text>'); }
+    s.push('<text x="'+apiX+'" y="'+(top-26)+'" fill="var(--faint)" font-size="12" font-weight="600" letter-spacing="0.04em">API ROUTES</text>');
+    for(i=0;i<apis.length;i++){ var ey=top+i*rowH, e=apis[i], col=sevColor(e.sev);
+      s.push('<rect x="'+apiX+'" y="'+ey+'" width="'+apiW+'" height="32" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1"/>');
+      s.push('<rect x="'+apiX+'" y="'+ey+'" width="4" height="32" rx="2" fill="'+col+'"/>');
+      s.push('<text x="'+(apiX+15)+'" y="'+(ey+21)+'" fill="var(--text)" font-size="12.5">'+xesc(trunc(methodOf(e)+' '+pathOnly(e.url),40))+'</text>'); }
+    if(extra>0){ s.push('<text x="'+apiX+'" y="'+(top+apis.length*rowH+16)+'" fill="var(--faint)" font-size="11.5">+'+extra+' more</text>'); }
+    s.push('<text x="'+svcX+'" y="'+(top-26)+'" fill="var(--faint)" font-size="12" font-weight="600" letter-spacing="0.04em">EXTERNAL</text>');
+    for(j=0;j<svcs.length;j++){ var sy=top+j*rowH, h=svcs[j];
+      s.push('<rect x="'+svcX+'" y="'+sy+'" width="'+svcW+'" height="32" rx="8" fill="var(--surface)" stroke="var(--border)" stroke-width="1"/>');
+      s.push('<text x="'+(svcX+13)+'" y="'+(sy+21)+'" fill="var(--muted)" font-size="12">'+xesc(trunc(h.label||h.host,28))+'</text>'); }
+    s.push('</svg>');
+    return s.join('');
+  }
+  var reconCode={client:'',openapi:'',server:''}, currentReconTab='client';
+  function showRecon(t){
+    currentReconTab=t;
+    var tabs=document.querySelectorAll('#reconTabs .tab');
+    for(var i=0;i<tabs.length;i++){ tabs[i].classList.toggle('active', tabs[i].getAttribute('data-t')===t); }
+    document.getElementById('reconCode').textContent=reconCode[t]||'';
+  }
+
+  /* ---------- render helpers ---------- */
+  function el(tag,cls,txt){ var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+  function mask(v){
+    if(/BEGIN/.test(v)) return v.slice(0,32)+'…';
+    if(v.length<=14) return v.slice(0,6)+'…';
+    return v.slice(0,7)+'…'+v.slice(-4);
+  }
+  var SEVLABEL={crit:'critical',high:'high',med:'medium',info:'info'};
+
+  var lastReport=null;
+
+  function render(rep){
+    lastReport=rep;
+    var ep=rep.endpoints, apiN=0, flagged=0, i;
+    for(i=0;i<ep.length;i++){ if(ep[i].cat==='api')apiN++; if(ep[i].sev==='crit'||ep[i].sev==='high')flagged++; }
+    var critSec=0; for(i=0;i<rep.secrets.length;i++){ if(rep.secrets[i].sev==='crit'||rep.secrets[i].sev==='high')critSec++; }
+
+    /* tiles */
+    var tiles=$('tiles'); tiles.innerHTML='';
+    var tdata=[
+      [rep.tech.length,'Technologies',''],
+      [apiN,'API endpoints',''],
+      [flagged,'Sensitive routes',flagged?'warn':''],
+      [rep.secrets.length,'Secrets found',critSec?'crit':(rep.secrets.length?'warn':'')],
+      [rep.hosts.length,'External hosts','']
+    ];
+    for(i=0;i<tdata.length;i++){
+      var t=el('div','tile'+(tdata[i][2]?' '+tdata[i][2]:''));
+      t.appendChild(el('div','stripe'));
+      t.appendChild(el('div','n',String(tdata[i][0])));
+      t.appendChild(el('div','l',tdata[i][1]));
+      tiles.appendChild(t);
+    }
+
+    /* reconstruction */
+    $('diagram').innerHTML=buildDiagram(rep);
+    reconCode={client:buildClient(rep),openapi:buildOpenApi(rep),server:buildServer(rep)};
+    var apiN2=apiEndpoints(rep).length;
+    $('reconCount').textContent=apiN2+' route'+(apiN2===1?'':'s');
+    showRecon(currentReconTab);
+
+    /* tech */
+    var tech=$('tech'); tech.innerHTML='';
+    $('techCount').textContent=rep.tech.length;
+    if(rep.tech.length){
+      var chips=el('div','chips');
+      for(i=0;i<rep.tech.length;i++){ var c=el('span','chip'); c.appendChild(el('span','dot')); c.appendChild(document.createTextNode(rep.tech[i])); chips.appendChild(c); }
+      tech.appendChild(chips);
+    } else { tech.appendChild(el('div','empty','No framework or library signatures found.')); }
+
+    /* endpoints */
+    var epc=$('endpoints'); epc.innerHTML=''; $('epCount').textContent=ep.length;
+    if(ep.length){
+      var tbl=el('table'); var thead=el('tr');
+      ['Endpoint','Type','Flag','Seen in'].forEach(function(h){ thead.appendChild(el('th',null,h)); });
+      var thd=el('thead'); thd.appendChild(thead); tbl.appendChild(thd);
+      var tb=el('tbody');
+      for(i=0;i<ep.length;i++){
+        var e=ep[i], tr=el('tr');
+        var td1=el('td'); td1.appendChild(el('span','path',e.url)); tr.appendChild(td1);
+        var td2=el('td'); td2.appendChild(el('span','sev '+e.cat,e.cat)); tr.appendChild(td2);
+        var td3=el('td'); if(e.sev){ td3.appendChild(el('span','sev '+e.sev,SEVLABEL[e.sev])); } else { td3.appendChild(document.createTextNode('—')); } tr.appendChild(td3);
+        var td4=el('td'); td4.appendChild(el('span','via',e.via.join(', '))); tr.appendChild(td4);
+        tb.appendChild(tr);
+      }
+      tbl.appendChild(tb); epc.appendChild(tbl);
+    } else { var e0=el('div','empty','No endpoints found.'); e0.style.margin='14px 18px'; epc.appendChild(e0); }
+
+    /* secrets */
+    var sc=$('secrets'); sc.innerHTML=''; $('secCount').textContent=rep.secrets.length;
+    if(rep.secrets.length){
+      var stbl=el('table'); var sh=el('tr');
+      ['Type','Severity','Value (masked)'].forEach(function(h){ sh.appendChild(el('th',null,h)); });
+      var sthd=el('thead'); sthd.appendChild(sh); stbl.appendChild(sthd);
+      var stb=el('tbody');
+      for(i=0;i<rep.secrets.length;i++){
+        var s=rep.secrets[i], str=el('tr');
+        str.appendChild(el('td',null,s.name));
+        var sd=el('td'); sd.appendChild(el('span','sev '+s.sev,SEVLABEL[s.sev])); str.appendChild(sd);
+        var vd=el('td');
+        vd.appendChild(el('div','secret-val',mask(s.value)));
+        if(s.ctx) vd.appendChild(el('div','secret-ctx',s.ctx+s.value.slice(0,10)+'…'));
+        if(s.claims){
+          var cl=el('div','claims');
+          cl.appendChild(document.createTextNode('decoded JWT: '));
+          var keys=Object.keys(s.claims).slice(0,8);
+          for(var kk=0;kk<keys.length;kk++){
+            var b=el('b',null,keys[kk]); cl.appendChild(b);
+            cl.appendChild(document.createTextNode('='+JSON.stringify(s.claims[keys[kk]])+(kk<keys.length-1?'  ':'')));
+          }
+          vd.appendChild(cl);
+        }
+        str.appendChild(vd);
+        stb.appendChild(str);
+      }
+      stbl.appendChild(stb); sc.appendChild(stbl);
+    } else { var s0=el('div','empty','No hardcoded secrets detected.'); s0.style.margin='14px 18px'; sc.appendChild(s0); }
+
+    /* forms */
+    var fc=$('forms'); fc.innerHTML=''; $('formCount').textContent=rep.dom.forms.length;
+    if(rep.dom.forms.length){
+      var fl=el('div','host-grid');
+      for(i=0;i<rep.dom.forms.length;i++){
+        var f=rep.dom.forms[i];
+        var row=el('div'); row.style.borderBottom='1px solid var(--border)'; row.style.paddingBottom='10px';
+        if(i===rep.dom.forms.length-1){ row.style.borderBottom='none'; row.style.paddingBottom='0'; }
+        var head=el('div'); head.style.marginBottom='6px';
+        head.appendChild(el('span','sev api',f.method));
+        var ap=el('span','path',' '+f.action); ap.style.marginLeft='8px'; head.appendChild(ap);
+        if(/password/i.test(JSON.stringify(f.inputs))){ var pw=el('span','sev high','password field'); pw.style.marginLeft='8px'; head.appendChild(pw); }
+        row.appendChild(head);
+        var names=f.inputs.map(function(x){ return x.name+' ('+x.type+')'; }).join(', ');
+        var fn=el('div','via',names||'(no fields)'); row.appendChild(fn);
+        fl.appendChild(row);
+      }
+      fc.appendChild(fl);
+    } else { fc.appendChild(el('div','empty','No forms found (paste HTML to detect forms).')); }
+
+    /* hosts */
+    var hc=$('hosts'); hc.innerHTML=''; $('hostCount').textContent=rep.hosts.length;
+    if(rep.hosts.length){
+      var hg=el('div','host-grid');
+      for(i=0;i<rep.hosts.length;i++){
+        var h=rep.hosts[i], hr=el('div','host');
+        hr.appendChild(el('span','h',h.host));
+        if(h.label) hr.appendChild(el('span','tag',h.label));
+        var cnt=el('span','via','×'+h.count); cnt.style.marginLeft='auto'; hr.appendChild(cnt);
+        hg.appendChild(hr);
+      }
+      hc.appendChild(hg);
+    } else { hc.appendChild(el('div','empty','No external hosts referenced.')); }
+
+    /* robots */
+    var rc=$('robots'); rc.innerHTML='';
+    var rbn=rep.robots.disallow.length+rep.robots.sitemaps.length;
+    $('robotCount').textContent=rbn;
+    if(rbn){
+      var ul=el('ul','muted-list');
+      rep.robots.disallow.forEach(function(d){
+        var li=el('li'); li.appendChild(el('span','k','Disallow'));
+        var v=el('span','v'); v.appendChild(el('span','path',d));
+        var sv=sevOf(d); if(sv){ var sp=el('span','sev '+sv,SEVLABEL[sv]); sp.style.marginLeft='8px'; v.appendChild(sp); }
+        li.appendChild(v); ul.appendChild(li);
+      });
+      rep.robots.sitemaps.forEach(function(s){
+        var li=el('li'); li.appendChild(el('span','k','Sitemap'));
+        li.appendChild(el('span','v',s)); ul.appendChild(li);
+      });
+      rc.appendChild(ul);
+      var hint=el('div','via','Disallowed paths often point straight at the admin and internal routes a site wants hidden.');
+      hint.style.marginTop='10px'; rc.appendChild(hint);
+    } else { rc.appendChild(el('div','empty','No robots.txt or sitemap entries in the source.')); }
+
+    /* meta */
+    var mc=$('meta'); mc.innerHTML='';
+    var ml=el('ul','muted-list');
+    function metaRow(k,v){ var li=el('li'); li.appendChild(el('span','k',k)); li.appendChild(el('span','v',v||'—')); ml.appendChild(li); }
+    metaRow('Title',rep.dom.title);
+    metaRow('Generator',rep.dom.generator);
+    metaRow('Description',rep.dom.description);
+    metaRow('Script files',String(rep.dom.scripts.length));
+    metaRow('Stylesheets',String(rep.dom.stylesheets.length));
+    mc.appendChild(ml);
+
+    $('empty').style.display='none';
+    $('results').classList.add('show');
+    $('results').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+  /* ---------- reports ---------- */
+  function toJson(){
+    if(!lastReport) return '';
+    var r=lastReport;
+    return JSON.stringify({
+      tech:r.tech,
+      endpoints:r.endpoints.map(function(e){return {url:e.url,type:e.cat,flag:e.sev||null,seen_in:e.via};}),
+      secrets:r.secrets.map(function(s){return {type:s.name,severity:s.sev,value_masked:mask(s.value),jwt_claims:s.claims||null};}),
+      external_hosts:r.hosts,
+      forms:r.dom.forms,
+      metadata:{title:r.dom.title,generator:r.dom.generator,description:r.dom.description,scripts:r.dom.scripts,stylesheets:r.dom.stylesheets},
+      robots:r.robots
+    },null,2);
+  }
+  function toMd(){
+    if(!lastReport) return '';
+    var r=lastReport, o=[];
+    o.push('# ReverseScope report');
+    if(r.dom.title) o.push('\n**Target:** '+r.dom.title);
+    o.push('\n## Tech stack\n'+(r.tech.length?r.tech.map(function(t){return '- '+t;}).join('\n'):'_none_'));
+    o.push('\n## API & endpoints');
+    r.endpoints.forEach(function(e){ o.push('- `'+e.url+'` — '+e.cat+(e.sev?' ('+SEVLABEL[e.sev]+')':'')); });
+    o.push('\n## Secrets & keys');
+    if(r.secrets.length) r.secrets.forEach(function(s){ o.push('- **'+s.name+'** ['+SEVLABEL[s.sev]+'] `'+mask(s.value)+'`'); });
+    else o.push('_none detected_');
+    o.push('\n## External hosts');
+    r.hosts.forEach(function(h){ o.push('- '+h.host+(h.label?' ('+h.label+')':'')); });
+    if(r.robots.disallow.length){ o.push('\n## Disallowed paths'); r.robots.disallow.forEach(function(d){ o.push('- `'+d+'`'); }); }
+    return o.join('\n');
+  }
+  function copy(btn,txt){
+    if(!txt) return;
+    navigator.clipboard.writeText(txt).then(function(){
+      var old=btn.textContent; btn.textContent='Copied ✓'; btn.classList.add('copied');
+      setTimeout(function(){ btn.textContent=old; btn.classList.remove('copied'); },1600);
+    }).catch(function(){ btn.textContent='Press Ctrl+C'; });
+  }
+
+  /* ---------- wiring ---------- */
+  function run(){
+    var txt=$('input').value;
+    if(!txt.trim()){ $('input').focus(); return; }
+    render(analyze(txt));
+  }
+  $('analyzeBtn').addEventListener('click',run);
+  $('clearBtn').addEventListener('click',function(){
+    $('input').value=''; $('results').classList.remove('show'); $('empty').style.display='block'; $('input').focus();
+  });
+  $('copyJson').addEventListener('click',function(){ copy(this,toJson()); });
+  $('copyMd').addEventListener('click',function(){ copy(this,toMd()); });
+  Array.prototype.forEach.call(document.querySelectorAll('#reconTabs .tab'),function(b){
+    b.addEventListener('click',function(){ showRecon(b.getAttribute('data-t')); });
+  });
+  $('copyRecon').addEventListener('click',function(){ copy(this,reconCode[currentReconTab]); });
+  $('input').addEventListener('keydown',function(e){ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ run(); } });
+
+  var SAMPLE = [
+    '<!doctype html>',
+    '<html lang="en"><head>',
+    '<meta charset="utf-8">',
+    '<title>ShopFront — Online Store</title>',
+    '<meta name="generator" content="Next.js">',
+    '<meta name="description" content="ShopFront storefront — fast checkout, fair prices.">',
+    '<link rel="stylesheet" href="/_next/static/css/app-7c2.css">',
+    '<script src="https://www.googletagmanager.com/gtag/js?id=G-7F3KQ9ZABC"></scr'+'ipt>',
+    '<script src="https://js.stripe.com/v3/"></scr'+'ipt>',
+    '</head><body><div id="__next"></div>',
+    '<form id="login" action="/api/v2/auth/login" method="post">',
+    '  <input type="email" name="email"><input type="password" name="password">',
+    '  <input type="hidden" name="csrf" value="xy"><button>Sign in</button>',
+    '</form>',
+    '<script id="__NEXT_DATA__" type="application/json">{"buildId":"a1b2c3d4","props":{}}</scr'+'ipt>',
+    '<script src="/_next/static/chunks/main-9f2a1c.js"></scr'+'ipt>',
+    '<script>',
+    'const API = "/api/v2";',
+    'async function loadProducts(){ return fetch("/api/v2/products").then(r=>r.json()); }',
+    'async function listUsers(){ return fetch("/api/v2/admin/users").then(r=>r.json()); }',
+    'async function getMetrics(){ return fetch("/api/v2/internal/metrics"); }',
+    'async function refund(id){ return axios.post("/api/v2/payments/refund", { id }); }',
+    'const gqlEndpoint = "/graphql";',
+    'const stripe = Stripe("pk_live_'+'51ABCFAKE00publishable00key00DEMOxyz");',
+    'const SERVER_STRIPE_KEY = "sk_live_'+'51ABCFAKE0000secret0000key0000DEMOxyz";',
+    'const GOOGLE_MAPS_KEY = "AIza'+'SyFAKE0000000000000000000000000000Demo";',
+    'const firebaseConfig = { apiKey: "AIza'+'SyB0FAKE0firebase0key000000000000Demo", authDomain: "shopfront.firebaseapp.com" };',
+    'Sentry.init({ dsn: "https://o4509fake@o4509.ingest.sentry.io/4509000" });',
+    'const session = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiZGVtbyIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTk5OTk5OTk5OX0.FAKEsignature00000";',
+    '</scr'+'ipt>',
+    '<!-- robots.txt',
+    'User-agent: *',
+    'Disallow: /admin',
+    'Disallow: /api/v2/internal',
+    'Disallow: /backup',
+    'Sitemap: https://shopfront.example/sitemap.xml',
+    '-->',
+    '</body></html>'
+  ].join('\n');
+
+  $('sampleBtn').addEventListener('click',function(){ $('input').value=SAMPLE; run(); });
+})();
+</script>
+</body>
+</html>
